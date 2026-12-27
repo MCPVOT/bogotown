@@ -144,20 +144,39 @@ export function muroTM(x,z,r){
  }
  return false
 }
+// Altura del tablero de un puente vial sobre el MDT en el eje de una estación
+// elevada: la misma interpolación por el segmento más cercano que usa sueloDe.
+function tableroEn(eje,x,z){
+ let m=Infinity,h=0
+ for(let i=1;i<eje.length;i++){
+  const [a,b,y]=eje[i-1],[c,d,Y]=eje[i],u=c-a,v=d-b,t=max(0,min(1,((x-a)*u+(z-b)*v)/(u*u+v*v||1))),q=hypot(x-a-u*t,z-b-v*t)
+  if(q<m){m=q;h=y+(Y-y)*t}
+ }
+ return h
+}
+// Paso libre bajo una estación elevada. Si el piso de la estación queda más
+// alto que esto sobre quien consulta, se pasa por debajo: la estación de Suba
+// en el puente de la Boyacá tapaba la calle de lado a lado con un muro que no
+// se ve. Donde el puente baja, el piso queda a ras y el choque se conserva.
+const PASO_LIBRE=4
 // Volumen visto desde la calle, para autos y peatones a ras. La boca de una
 // rampa a nivel queda libre para que se pueda entrar y salir.
-export function bloqueoTM(x,z,r=0){
- for(const e of cercaTM(x,z))for(const p of e.piezas){
-  const [a,b,c,d]=p.caja
-  if(x<a-r||x>c+r||z<b-r||z>d+r)continue
-  let toca=contiene(p.puntos,x,z)
-  if(!toca&&r>0)for(let i=0,j=p.puntos.length-1;i<p.puntos.length;j=i++)if(distancia(x,z,...p.puntos[j],...p.puntos[i])<r){toca=true;break}
-  if(!toca)continue
-  if(e.abierta&&p.rampa&&r<.6){
-   const [X,Z,g,w]=p.entrada,u=x-X,v=z-Z,fuera=u*sin(g)-v*cos(g)
-   if(fuera>-1.4&&abs(u*cos(g)+v*sin(g))<w*.5-min(r,.2))continue
+export function bloqueoTM(x,z,r=0,desnivel=0){
+ for(const e of cercaTM(x,z)){
+  const eje=estacionesElevadas[e.id]
+  if(eje&&desnivel<.6&&tableroEn(eje,x,z)+ANDEN-desnivel>PASO_LIBRE)continue
+  for(const p of e.piezas){
+   const [a,b,c,d]=p.caja
+   if(x<a-r||x>c+r||z<b-r||z>d+r)continue
+   let toca=contiene(p.puntos,x,z)
+   if(!toca&&r>0)for(let i=0,j=p.puntos.length-1;i<p.puntos.length;j=i++)if(distancia(x,z,...p.puntos[j],...p.puntos[i])<r){toca=true;break}
+   if(!toca)continue
+   if(e.abierta&&p.rampa&&r<.6){
+    const [X,Z,g,w]=p.entrada,u=x-X,v=z-Z,fuera=u*sin(g)-v*cos(g)
+    if(fuera>-1.4&&abs(u*cos(g)+v*sin(g))<w*.5-min(r,.2))continue
+   }
+   return true
   }
-  return true
  }
  return false
 }
