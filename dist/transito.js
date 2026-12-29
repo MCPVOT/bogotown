@@ -157,7 +157,7 @@ function giroLegal(s,t){
  return (t.b.x!==s.a.x||t.b.z!==s.a.z)&&s.u*t.u+s.v*t.v>=-.22
 }
 function siguiente(s,r,salidas=s.b.salidas){
- let mejor=null,puntos=-Infinity
+ let mejor=null,puntos=-Infinity,sinSalida=null,puntosSin=-Infinity
  for(const t of salidas){
   if(!giroLegal(s,t)||r?.corredor&&!enCorredor(r.corredor,t,s))continue
   const dot=s.u*t.u+s.v*t.v
@@ -167,6 +167,13 @@ function siguiente(s,r,salidas=s.b.salidas){
    score+=((semilla^semilla>>>16)&255)*.019
    if(r.usados.has(t))score-=10
   }
+  // Un tramo que desemboca en un callejón sin salida (ninguna salida legal
+  // en su nodo final) solo se toma si no queda otro: si no, el carro llega
+  // al final y se queda quieto esperando una salida que no existe.
+  if(!t.b.salidas.some(v=>giroLegal(t,v))){
+   if(score>puntosSin){sinSalida=t;puntosSin=score}
+   continue
+  }
   if(score>puntos){mejor=t;puntos=score}
  }
  // En una glorieta el rumbo siempre favorece seguir por el anillo, que OSM
@@ -174,7 +181,7 @@ function siguiente(s,r,salidas=s.b.salidas){
  if(r&&!r.corredor&&s.unico&&s.tipo>=1&&s.nombre==='Vía local'&&salidas.length>1){
   const suerte=Math.imul(r.semilla^claveNodo(s.b.x,s.b.z)^Math.round(r.l),0x45d9f3b)
   const sale=(suerte^suerte>>>16)&1
-  const t=salidas.find(t=>(t.nombre!=='Vía local')==sale&&t.unico&&giroLegal(s,t))
+  const t=salidas.find(t=>(t.nombre!=='Vía local')==sale&&t.unico&&giroLegal(s,t)&&t.b.salidas.some(v=>giroLegal(t,v)))
   if(t)return t
  }
  // Si dos carriles se bifurcan en dos salidas de uno, parte de la
@@ -188,7 +195,7 @@ function siguiente(s,r,salidas=s.b.salidas){
       s.v*t.u-s.u*t.v>.65&&t.b.salidas.some(v=>giroLegal(t,v)))return t
   }
  }
- return mejor
+ return mejor??sinSalida
 }
 function extender(r,distancia=440){
  let intentos=100
