@@ -309,10 +309,11 @@ function* fasesSuelo(b,i,j,[red,predios,zonas,arboles,bordes,,,pasos=[]],nivel,o
  function reticula(m,c,y,rep,columnas,filas,v0=0){
   const q=new Int32Array(columnas*filas)
   let o,color
+  const cy=typeof y==='function'?y:()=>y
   const vertice=(i,x,z)=>{
    if(q[i])return q[i]-1
    const n=o.pos.length/3
-   o.pos.push(x,y,z);o.n.push(0,1,0);o.c.push(color.r,color.g,color.b);if(o.u)o.u.push(x/rep,z/rep+v0)
+   o.pos.push(x,cy(x,z),z);o.n.push(0,1,0);o.c.push(color.r,color.g,color.b);if(o.u)o.u.push(x/rep,z/rep+v0)
    q[i]=n+1
    return n
   }
@@ -320,7 +321,7 @@ function* fasesSuelo(b,i,j,[red,predios,zonas,arboles,bordes,,,pasos=[]],nivel,o
    // La primera cara abre el lote en Batch. El dibujo también funciona
    // con los consumidores de pruebas que sólo aceptan caras completas.
    if(!o){
-    corrido=v0;plano(m,c,[[x,y,z],[X,y,Z],[u,y,v],[U,y,V]],rep);corrido=0
+    corrido=v0;plano(m,c,[[x,cy(x,z),z],[X,cy(X,Z),Z],[u,cy(u,v),v],[U,cy(U,V),V]],rep);corrido=0
     o=b.chunks?.[m]
     if(o){
      color=new T.Color(c)
@@ -860,7 +861,12 @@ function* fasesSuelo(b,i,j,[red,predios,zonas,arboles,bordes,,,pasos=[]],nivel,o
    // asfalto: suelo que ya cubre un módulo. Ni pasto debajo, que asoma en el borde, ni vía de losas.
    const pisoLocal=centro||propio||propia||recien?.(x+u*l*.5,z+v*l*.5)||red.asfalto?.(x+u*l*.5,z+v*l*.5)?null:barrio?.calzada(nombre,clase) // una vía recién hecha no lleva el piso del barrio
    // Debajo de las losas el asfalto va 8 mm más hondo: cada calle corta la ladera a su manera y en las esquinas asomaba.
-   const calzada=propio?reticula(propio[0],propio[1],.2,propio[2],n+1,filas+1):reticula('road',propia||0xbcbcbf,pisoLocal?.177:.185,6.3,n+1,filas+1,carpeta(x+u*l*.5,z+v*l*.5))
+   // Calzada en ladera: cada vértice se apoya en la cota del eje (bombeo 0) en vez de copiar el talud.
+   const nivelar=alta&&nivel===2&&!pisoLocal&&!propio
+   const cotaEje=s=>altura(x+s*u,z+s*v)
+   const yNivel=(s,o,y0)=>y0+(nivelar?cotaEje(s)-altura(x+s*u-o*v,z+s*v+o*u):0)
+   const calzadaNivelada=(px,pz)=>yNivel((px-x)*u+(pz-z)*v,(pz-z)*u-(px-x)*v,pisoLocal?.177:.185)
+   const calzada=propio?reticula(propio[0],propio[1],.2,propio[2],n+1,filas+1):reticula('road',propia||0xbcbcbf,nivelar?calzadaNivelada:pisoLocal?.177:.185,6.3,n+1,filas+1,carpeta(x+u*l*.5,z+v*l*.5))
    if(pisoLocal){
     // Cortar donde la calle entra en otra más ancha: allí manda el pavimento de la avenida.
     const tapada=s=>{const X=x+s*u,Z=z+s*v;for(const [W,c,,q] of vias)if(c>clase||c===clase&&W>ancho)for(let h=1;h<q.length;h++){
@@ -908,7 +914,8 @@ function* fasesSuelo(b,i,j,[red,predios,zonas,arboles,bordes,,,pasos=[]],nivel,o
      return h>-1.64&&h<c.l+1.64&&abs(dx*c.v-dz*c.u)<1.28+1.62*abs(u*c.v-v*c.u)
     }))continue
     if(centro?.sinPintura?.(x+(s+1.5)*u,z+(s+1.5)*v))continue
-    banda('paint',0xd0cabb,s,min(s+3.15,l),o-.058,o+.058,.201)
+    if(!nivelar)banda('paint',0xd0cabb,s,min(s+3.15,l),o-.058,o+.058,.201)
+    else{const b1=min(s+3.15,l),q=(t,oo)=>[x+t*u-oo*v,yNivel(t,oo,.201),z+t*v+oo*u];plano('paint',0xd0cabb,[q(s,o+.058),q(b1,o+.058),q(b1,o-.058),q(s,o-.058)],3.2)}
    }
   })
  }
