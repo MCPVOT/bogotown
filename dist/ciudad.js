@@ -252,6 +252,7 @@ function* fasesSuelo(b,i,j,[red,predios,zonas,arboles,bordes,,,pasos=[]],nivel,o
   }
   if(!cortesPasto.length)cortesPasto=null
  }
+ const ANCHO_ANDEN=2.57
  const pastoNivelado=(x,z)=>{
   const h=altura(x,z)
   if(!cortesPasto)return h
@@ -260,12 +261,23 @@ function* fasesSuelo(b,i,j,[red,predios,zonas,arboles,bordes,,,pasos=[]],nivel,o
    const px=x-c[0],pz=z-c[1],s=px*c[2]+pz*c[3]
    if(s<-6||s>c[4]+6)continue
    const t=min(c[4],max(0,s)),ex=px-t*c[2],ez=pz-t*c[3],d=hypot(ex,ez)-c[5]
-   if(d>3)continue
-   const cota=altura(c[0]+t*c[2],c[1]+t*c[3])-.02
-   const h2=d<=0?cota:cota+(h-cota)*(d/3)
+   if(d>ANCHO_ANDEN+5.2)continue
+   const cota=altura(c[0]+t*c[2],c[1]+t*c[3]),borde=ANCHO_ANDEN+2.2
+   const h2=d<=borde?cota:cota+(h-cota)*((d-borde)/3)
    if(h2<r)r=h2
   }
   return r
+ }
+ const ejeNivel=(x,z)=>{
+  if(!cortesPasto)return null
+  let r=null,rd=1e9
+  for(const c of cortesPasto){
+   const px=x-c[0],pz=z-c[1],s=px*c[2]+pz*c[3]
+   if(s<-6||s>c[4]+6)continue
+   const t=min(c[4],max(0,s)),ex=px-t*c[2],ez=pz-t*c[3],d=hypot(ex,ez)-c[5]
+   if(d<rd){rd=d;r=altura(c[0]+t*c[2],c[1]+t*c[3])}
+  }
+  return rd<=ANCHO_ANDEN+.5?r:null
  }
  // Calles y pisos del centro histórico (candelariaCalles.js).
  const centro=typeof conjuntoDe==='function'?conjuntoDe(i+'_'+j)?.find(g=>g.mod.pisoCentro)?.mod.pisoCentro(i,j,T,mats,vias):null,propios={}
@@ -1006,6 +1018,10 @@ function* fasesSuelo(b,i,j,[red,predios,zonas,arboles,bordes,,,pasos=[]],nivel,o
  const remates=rematesPeatonales(vias,zonas,X,Z),alFrente=enfrentados(bordes,red.retirados)
  anotarRemates(i+'_'+j,remates)
  for(const r of bordes)yield* tramo(r,function*(l,P,banda,x,z,u,v,k){
+  if(cortesPasto){
+   const P0=P
+   P=(s2,w2,y2)=>{const q=P0(s2,w2,y2),c=ejeNivel(q[0],q[2]);return c===null?q:[q[0],y2+c-altura(q[0],q[2]),q[2]]}
+  }
   // El giro termina cerca de la esquina. Las juntas de vados y losas
   // vuelven a ser transversales al eje en los tramos rectos.
   const [,g0,g1]=unir(r,k,P,u,v,l,2.57),radio=min(l*.5,3.6)
@@ -1065,6 +1081,7 @@ function* fasesSuelo(b,i,j,[red,predios,zonas,arboles,bordes,,,pasos=[]],nivel,o
   // Interpolar en esa arista evita rendijas por la curvatura del MDT.
   function junta(s,d){
    const a=Q(s,.202,0),b=Q(s,2.57,0),p=Q(s,d,.287)
+   if(cortesPasto&&ejeNivel(p[0],p[2])!==null)return p
    const h=altura(a[0],a[2])
    p[1]+=h+(altura(b[0],b[2])-h)*(d-.202)/2.368-altura(p[0],p[2])
    return p
