@@ -237,6 +237,36 @@ function* fasesSuelo(b,i,j,[red,predios,zonas,arboles,bordes,,,pasos=[]],nivel,o
  // Mantener sus ejes en la red de tráfico, fuera del pavimento de Llegadas.
  const vias=red.filter(via=>abs(via[6]||0)<2&&!(via[6]===1&&via[2]==='Salidas'))
  const X=i*256-128,Z=j*256-243,alta=i>=3||j>46&&altura(X+128,Z+128)>55,quebrada=quebradas.has(i+'_'+j),fina=alta||quebrada||cauces.has(i+'_'+j) // en los taludes de un cauce hondo, como en ladera
+ // Corte y talud en ladera: la calzada nivelada va a la cota del eje; el pasto que la
+ // rodea se rebaja hasta esa cota (y sube en talud de 3 m) para que el terreno no la tape.
+ let cortesPasto=null
+ if(alta&&nivel===2&&vias.length){
+  cortesPasto=[]
+  for(const [ancho,,,r] of vias){
+   const W=ancho/100
+   for(let k=1;k<r.length;k++){
+    const [ax,az]=r[k-1],[bx,bz]=r[k],dx=bx-ax,dz=bz-az,L=hypot(dx,dz)
+    if(L<.02)continue
+    cortesPasto.push([ax,az,dx/L,dz/L,L,W])
+   }
+  }
+  if(!cortesPasto.length)cortesPasto=null
+ }
+ const pastoNivelado=(x,z)=>{
+  const h=altura(x,z)
+  if(!cortesPasto)return h
+  let r=h
+  for(const c of cortesPasto){
+   const px=x-c[0],pz=z-c[1],s=px*c[2]+pz*c[3]
+   if(s<-6||s>c[4]+6)continue
+   const t=min(c[4],max(0,s)),ex=px-t*c[2],ez=pz-t*c[3],d=hypot(ex,ez)-c[5]
+   if(d>3)continue
+   const cota=altura(c[0]+t*c[2],c[1]+t*c[3])-.02
+   const h2=d<=0?cota:cota+(h-cota)*(d/3)
+   if(h2<r)r=h2
+  }
+  return r
+ }
  // Calles y pisos del centro histórico (candelariaCalles.js).
  const centro=typeof conjuntoDe==='function'?conjuntoDe(i+'_'+j)?.find(g=>g.mod.pisoCentro)?.mod.pisoCentro(i,j,T,mats,vias):null,propios={}
  if(centro?.preparar)yield* centro.preparar(nivel,b)
@@ -391,7 +421,7 @@ function* fasesSuelo(b,i,j,[red,predios,zonas,arboles,bordes,,,pasos=[]],nivel,o
    // Compensar el ocre de la textura solo en el concreto de fondo.
    // Conservar los accesos, las franjas podotáctiles y el adoquín local.
    const propio=centro?.suelo(x+paso*.5,z+paso*.5,monte)??campo?.suelo(x+paso*.5,z+paso*.5)
-   const losa=propio?(propios[propio[3]??propio[0]]??=reticula(propio[0],propio[1],base,propio[2],lado,lado,propio[4]?suelta:0)):monte?(cesped??=reticula('grass',red.tonoPasto??0x719177,base,7,lado,lado)):piso?(bases[pinta]??=reticula(piso[0],piso[1],base,piso[2],lado,lado,piso[0]==='old'?suelta:0)):(concreto??=reticula('paving',0xc5dcf7,base,4.15,lado,lado))
+   const losa=propio?(propios[propio[3]??propio[0]]??=reticula(propio[0],propio[1],base,propio[2],lado,lado,propio[4]?suelta:0)):monte?(cesped??=reticula('grass',red.tonoPasto??0x719177,cortesPasto?((px,pz)=>base+pastoNivelado(px,pz)-altura(px,pz)):base,7,lado,lado)):piso?(bases[pinta]??=reticula(piso[0],piso[1],base,piso[2],lado,lado,piso[0]==='old'?suelta:0)):(concreto??=reticula('paving',0xc5dcf7,base,4.15,lado,lado))
    losa(((x-X)*lado+z-Z)/paso,x,z,x,z+paso,x+paso,z+paso,x+paso,z)
    // La cuadra siguiente ya es de ladera y su piso va 4,6 cm más abajo: un canto cierra la rendija por la que se veía el cielo.
    if(nivel===2&&i===2&&!alta&&!propio&&x+paso===X+256){const E=X+256,m=monte?'grass':piso?piso[0]:'paving';b.face(m,[[E,base,z+paso],[E,-.3,z+paso],[E,-.3,z],[E,base,z]],monte?red.tonoPasto??0x719177:piso?piso[1]:0xc5dcf7,[z+paso,base,z+paso,-.3,z,-.3,z,base].map(v=>v/(monte?7:4.15)))}
